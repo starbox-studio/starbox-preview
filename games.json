@@ -1,6 +1,6 @@
 {
   "lobby": "1.0.0",
-  "build": "e2e77b3ff37b",
+  "build": "1500690037a2",
   "games": [
     {
       "id": "neon-rush",
@@ -83,7 +83,7 @@
       "version": "1.0.0",
       "slug": "neon-rush",
       "gameId": 1003,
-      "launchUrl": "/web-game-demo/games/neon-rush/"
+      "launchUrl": "/starbox-preview/games/neon-rush/"
     },
     {
       "id": "lucky-slots",
@@ -170,7 +170,7 @@
       "version": "2.0.8",
       "slug": "lucky-lion",
       "gameId": 2313,
-      "launchUrl": "/web-game-demo/games/lucky-lion/"
+      "launchUrl": "/starbox-preview/games/lucky-lion/"
     },
     {
       "id": "plinko",
@@ -317,7 +317,7 @@
       "version": "1.0.6",
       "slug": "plinko",
       "gameId": 1005,
-      "launchUrl": "/web-game-demo/games/plinko/"
+      "launchUrl": "/starbox-preview/games/plinko/"
     }
   ]
 }
