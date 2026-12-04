@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>百家乐语音播报检测</title>
+<style>
+*{box-sizing:border-box}
+body{font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;padding:12px 12px 40px;background:#f4f5f7;color:#222;max-width:640px;margin:auto}
+h1{font-size:19px;margin:4px 0 10px}
+.card{background:#fff;border-radius:10px;padding:12px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card h2{font-size:15px;margin:0 0 8px}
+.step{display:inline-block;background:#2a6df4;color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;font-size:13px;margin-right:6px}
+button,select{font:inherit;font-size:16px;border-radius:8px;border:1px solid #ccc;padding:11px 12px;width:100%;margin:4px 0;background:#fff;color:#222}
+button{cursor:pointer}
+button.main{background:#2a6df4;color:#fff;border-color:#2a6df4;font-weight:600}
+button.ok{background:#1a9b52;color:#fff;border-color:#1a9b52}
+button.bad{background:#d93b3b;color:#fff;border-color:#d93b3b}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid button{margin:0}
+.modes label{display:block;padding:8px;border:1px solid #ddd;border-radius:8px;margin:4px 0}
+.modes input{margin-right:6px}
+.kv{font-size:14px}.kv div{padding:2px 0}
+.good{color:#1a9b52;font-weight:600}.warn{color:#d93b3b;font-weight:600}
+#ask{display:none;border:2px solid #f0a020;background:#fff8e8}
+#ask p{margin:0 0 6px;font-weight:600}
+#now{font-size:14px;color:#555;min-height:21px}
+textarea{width:100%;height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid #ccc;border-radius:8px;padding:8px}
+table{border-collapse:collapse;font-size:13px;width:100%}td,th{border:1px solid #ddd;padding:3px 5px;text-align:left}
+details summary{cursor:pointer;font-weight:600}
+.small{font-size:13px;color:#666}
+</style></head><body>
+<h1>百家乐语音播报检测</h1>
+<div class="card small">
+请先把手机<b>音量调大</b>、关闭<b>静音模式</b>（iPhone 侧面开关）。按下面 1 → 4 的顺序操作，最后把日志复制发回即可。整个过程约 2 分钟。
+</div>
+
+<div class="card"><h2><span class="step">1</span>本机情况（自动检测）</h2>
+<div class="kv" id="env">检测中…</div></div>
+
+<div class="card"><h2><span class="step">2</span>一键测试（必做）</h2>
+<p class="small">点下面的按钮，会用<b>游戏一样的方式</b>依次播放 5 句（开始下注、停止下注、闲赢、庄赢、和局）。每句播完会问你“听到了吗”，请如实点选。</p>
+<select id="lang"></select>
+<button class="main" id="runAll">▶ 开始一键测试</button>
+<div id="now"></div>
+<div class="card" id="ask"><p id="askText">听到了吗？</p>
+<div class="row"><button class="ok" id="yes">听到了</button><button class="bad" id="no">没听到</button></div>
+<div class="row"><button id="odd">听到了，但声音怪/语言不对</button></div></div>
+</div>
+
+<div class="card"><h2><span class="step">3</span>对比测试（一键测试有没听到的才需要做）</h2>
+<p class="small">换一种方式播放“开始下注”，帮我们找出原因。每个按钮点完都会问“听到了吗”。</p>
+<div class="modes">
+<button id="m_any">A. 用这种语言的任意语音（包括网络语音）</button>
+<button id="m_none">B. 不指定语音，交给浏览器</button>
+<button id="m_delay">C. 游戏方式，但 3 秒后自动播放（模拟牌局中途播报）</button>
+</div>
+<details style="margin-top:6px"><summary>单句试听（可选）</summary>
+<div class="grid" id="single" style="margin-top:6px"></div></details>
+</div>
+
+<div class="card"><h2><span class="step">4</span>复制日志发给我们</h2>
+<div class="row"><button class="main" id="copy">复制日志</button><button id="share">分享</button></div>
+<p class="small">复制不了的话：长按下面的文字框 → 全选 → 复制。</p>
+<textarea id="log" readonly></textarea>
+</div>
+
+<div class="card"><details><summary>本机所有语言的语音（参考）</summary><div style="overflow:auto;margin-top:6px"><table id="tb"></table></div></details></div>
+
+<script>
+(function(){
+var PROBE_VERSION='bac-voice-2';
+var CALLS=[{"lang": "en-US", "startBet": "Place your bets", "stopBet": "No more bets", "winPlayer": "Player wins", "winBanker": "Banker wins", "winTie": "Tie"}, {"lang": "zh-CN", "startBet": "开始下注", "stopBet": "停止下注", "winPlayer": "闲家赢", "winBanker": "庄家赢", "winTie": "和局"}, {"lang": "zh-TW", "startBet": "開始下注", "stopBet": "停止下注", "winPlayer": "閒家贏", "winBanker": "莊家贏", "winTie": "和局"}, {"lang": "es-ES", "startBet": "Hagan sus apuestas", "stopBet": "No va más", "winPlayer": "Gana el Jugador", "winBanker": "Gana la Banca", "winTie": "Empate"}, {"lang": "pt-BR", "startBet": "Façam suas apostas", "stopBet": "Apostas encerradas", "winPlayer": "Jogador vence", "winBanker": "Banca vence", "winTie": "Empate"}, {"lang": "pt-PT", "startBet": "Façam as vossas apostas", "stopBet": "Apostas fechadas", "winPlayer": "Jogador ganha", "winBanker": "Banca ganha", "winTie": "Empate"}, {"lang": "th-TH", "startBet": "เริ่มวางเดิมพัน", "stopBet": "ปิดรับเดิมพัน", "winPlayer": "ผู้เล่นชนะ", "winBanker": "เจ้ามือชนะ", "winTie": "เสมอ"}, {"lang": "id-ID", "startBet": "Pasang taruhan", "stopBet": "Taruhan ditutup", "winPlayer": "Pemain menang", "winBanker": "Bankir menang", "winTie": "Seri"}, {"lang": "ko-KR", "startBet": "베팅하세요", "stopBet": "베팅 마감", "winPlayer": "플레이어 승", "winBanker": "뱅커 승", "winTie": "타이"}, {"lang": "ja-JP", "startBet": "ベットしてください", "stopBet": "ベット締切", "winPlayer": "プレイヤーの勝ち", "winBanker": "バンカーの勝ち", "winTie": "タイ"}, {"lang": "da-DK", "startBet": "Placér jeres indsatser", "stopBet": "Ikke flere indsatser", "winPlayer": "Spiller vinder", "winBanker": "Bank vinder", "winTie": "Uafgjort"}, {"lang": "de-DE", "startBet": "Bitte setzen", "stopBet": "Nichts geht mehr", "winPlayer": "Spieler gewinnt", "winBanker": "Bank gewinnt", "winTie": "Unentschieden"}, {"lang": "fr-FR", "startBet": "Faites vos jeux", "stopBet": "Rien ne va plus", "winPlayer": "Le Joueur gagne", "winBanker": "Le Banquier gagne", "winTie": "Égalité"}, {"lang": "it-IT", "startBet": "Fate il vostro gioco", "stopBet": "Puntate chiuse", "winPlayer": "Vince il Giocatore", "winBanker": "Vince il Banco", "winTie": "Pareggio"}, {"lang": "nb-NO", "startBet": "Plasser innsatsene", "stopBet": "Ingen flere innsatser", "winPlayer": "Spiller vinner", "winBanker": "Bank vinner", "winTie": "Uavgjort"}, {"lang": "pl-PL", "startBet": "Obstawiajcie", "stopBet": "Koniec zakładów", "winPlayer": "Wygrywa Gracz", "winBanker": "Wygrywa Bankier", "winTie": "Remis"}, {"lang": "sv-SE", "startBet": "Placera era insatser", "stopBet": "Inga fler insatser", "winPlayer": "Spelare vinner", "winBanker": "Bank vinner", "winTie": "Oavgjort"}, {"lang": "tr-TR", "startBet": "Bahislerinizi yapın", "stopBet": "Bahis kapandı", "winPlayer": "Oyuncu kazandı", "winBanker": "Bankacı kazandı", "winTie": "Beraberlik"}, {"lang": "bg-BG", "startBet": "Заложете", "stopBet": "Край на залозите", "winPlayer": "Играчът печели", "winBanker": "Банкерът печели", "winTie": "Равенство"}, {"lang": "cs-CZ", "startBet": "Vsaďte", "stopBet": "Konec sázek", "winPlayer": "Vyhrává Hráč", "winBanker": "Vyhrává Bankéř", "winTie": "Remíza"}, {"lang": "nl-NL", "startBet": "Plaats uw inzetten", "stopBet": "Niets meer mogelijk", "winPlayer": "Speler wint", "winBanker": "Bank wint", "winTie": "Gelijkspel"}, {"lang": "el-GR", "startBet": "Ποντάρετε", "stopBet": "Τέλος στοιχημάτων", "winPlayer": "Κερδίζει ο Παίκτης", "winBanker": "Κερδίζει το Μπάνκερ", "winTie": "Ισοπαλία"}, {"lang": "hu-HU", "startBet": "Tegyék meg téteiket", "stopBet": "Több tét nincs", "winPlayer": "A Játékos nyer", "winBanker": "A Bank nyer", "winTie": "Döntetlen"}, {"lang": "ro-RO", "startBet": "Faceți jocurile", "stopBet": "Nu se mai mizează", "winPlayer": "Câștigă Jucătorul", "winBanker": "Câștigă Bancherul", "winTie": "Egalitate"}, {"lang": "sk-SK", "startBet": "Vsaďte", "stopBet": "Koniec stávok", "winPlayer": "Vyhráva Hráč", "winBanker": "Vyhráva Bankár", "winTie": "Remíza"}, {"lang": "fi-FI", "startBet": "Tehkää panoksenne", "stopBet": "Panokset suljettu", "winPlayer": "Pelaaja voittaa", "winBanker": "Pankki voittaa", "winTie": "Tasapeli"}, {"lang": "uk-UA", "startBet": "Робіть ставки", "stopBet": "Ставок більше немає", "winPlayer": "Гравець виграє", "winBanker": "Банкір виграє", "winTie": "Нічия"}, {"lang": "ru-RU", "startBet": "Делайте ставки", "stopBet": "Ставок больше нет", "winPlayer": "Игрок выигрывает", "winBanker": "Банкир выигрывает", "winTie": "Ничья"}];
+var KEYS=['startBet','stopBet','winPlayer','winBanker','winTie'];
+var KEY_ZH={startBet:'开始下注',stopBet:'停止下注',winPlayer:'闲赢',winBanker:'庄赢',winTie:'和局'};
+// The game's own voice rules (src/audio/sounds.ts): local voices only, never a novelty voice, clear/natural first.
+var NOVELTY=/albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|junior|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|kathy|grandma|grandpa|rocko|eddy|flo\b|reed|sandy|shelley/i;
+var CLEAR=/samantha|karen|moira|tessa|ava|allison|susan|zoe|serena|victoria|amelie|amélie|anna|monica|mónica|paulina|alice|luciana|joana|yuna|kyoko|sara|nora|ellen|zuzana|melina|mariska|ioana|milena|kanya|linh|damayanti|amira|zira|aria|jenny|hazel/i;
+var GAME_VOICES_WAIT_MS=1500;
+
+var $=function(id){return document.getElementById(id)};
+var ss=window.speechSynthesis;
+var hasSS=!!ss&&typeof window.SpeechSynthesisUtterance!=='undefined';
+var t0=Date.now();
+var lines=[];var results=[];
+function ms(){return Date.now()-t0}
+function log(s){lines.push('['+(ms()/1000).toFixed(1)+'s] '+s);$('log').value=header()+'\n\n'+lines.join('\n')}
+function norm(l){return String(l||'').toLowerCase().replace(/_/g,'-')}
+function base(l){return norm(l).split('-')[0]}
+function rawVoices(){try{return hasSS&&ss.getVoices?ss.getVoices()||[]:[]}catch(e){return []}}
+function voices(){return rawVoices().filter(function(v){return !NOVELTY.test(v.name)})}
+function gamePick(lang){
+  var want=norm(lang),b=base(lang);
+  var usable=voices().filter(function(v){return v.localService&&base(v.lang)===b});
+  var exact=usable.filter(function(v){return norm(v.lang)===want});
+  var pool=exact.length?exact:usable;
+  var score=function(v){return (/natural|neural|premium|enhanced|siri/i.test(v.name)?3:0)+(CLEAR.test(v.name)?2:0)};
+  return pool.slice().sort(function(a,c){return score(c)-score(a)})[0]||null;
+}
+function anyPick(lang){var vs=voices();return vs.filter(function(v){return norm(v.lang)===norm(lang)})[0]||vs.filter(function(v){return base(v.lang)===base(lang)})[0]||null}
+function vname(v){return v?v.name+' ('+v.lang+(v.localService?', 本地':', 网络')+')':'无'}
+
+// ---- device ----
+function device(){
+  var ua=navigator.userAgent,os='未知',br='未知',m;
+  if(/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))os='iOS/iPadOS '+(((m=ua.match(/OS (\d+[_\d]*)/))&&m[1].replace(/_/g,'.'))||'');
+  else if(m=ua.match(/Android ([\d.]+)/))os='Android '+m[1];
+  else if(m=ua.match(/Windows NT ([\d.]+)/))os='Windows NT '+m[1];
+  else if(/Mac OS X/.test(ua))os='macOS';
+  else if(/Linux/.test(ua))os='Linux';
+  if(m=ua.match(/EdgA?\/([\d.]+)/))br='Edge '+m[1];
+  else if(m=ua.match(/SamsungBrowser\/([\d.]+)/))br='Samsung '+m[1];
+  else if(m=ua.match(/MiuiBrowser\/([\d.]+)/))br='MIUI '+m[1];
+  else if(m=ua.match(/HuaweiBrowser\/([\d.]+)/))br='Huawei '+m[1];
+  else if(m=ua.match(/HeyTapBrowser\/([\d.]+)/))br='HeyTap '+m[1];
+  else if(m=ua.match(/UCBrowser\/([\d.]+)/))br='UC '+m[1];
+  else if(m=ua.match(/MQQBrowser\/([\d.]+)/))br='QQ '+m[1];
+  else if(/MicroMessenger/.test(ua))br='微信内置 '+((ua.match(/MicroMessenger\/([\d.]+)/)||[])[1]||'');
+  else if(m=ua.match(/(?:CriOS|Chrome)\/([\d.]+)/))br='Chrome '+m[1]+(/; wv\)/.test(ua)?'（App 内置 WebView）':'');
+  else if(m=ua.match(/FxiOS\/([\d.]+)|Firefox\/([\d.]+)/))br='Firefox '+(m[1]||m[2]);
+  else if(m=ua.match(/Version\/([\d.]+).*Safari/))br='Safari '+m[1];
+  return {os:os,browser:br,ua:ua};
+}
+var dev=device();
+var voicesAt=null;
+function header(){
+  var L=CALLS[+$('lang').value]||CALLS[0];
+  var g=gamePick(L.lang);
+  var vs=voices();
+  return ['==== 百家乐语音检测 '+PROBE_VERSION+' ====',
+    '时间: '+new Date().toISOString(),
+    '系统: '+dev.os+' | 浏览器: '+dev.browser,
+    '浏览器语言: '+(navigator.languages||[navigator.language]).join(', '),
+    '屏幕: '+screen.width+'x'+screen.height+' dpr='+(window.devicePixelRatio||1),
+    '支持语音合成: '+(hasSS?'是':'否'),
+    '语音列表: '+(voicesAt===null?'未拿到':vs.length+' 个（排除怪声 '+(rawVoices().length-vs.length)+' 个），'+voicesAt+'ms 后拿到'+(voicesAt>GAME_VOICES_WAIT_MS?'（超过游戏等待的 '+GAME_VOICES_WAIT_MS+'ms）':'')),
+    '测试语言: '+L.lang+' | 游戏会用的语音: '+vname(g),
+    'UA: '+dev.ua,
+    '一键测试结果: '+(results.length?'\n  '+results.join('\n  '):'（还没做）')].join('\n');
+}
+function renderEnv(){
+  var L=CALLS[+$('lang').value]||CALLS[0];
+  var g=gamePick(L.lang),a=anyPick(L.lang),vs=voices();
+  var h='<div>系统：'+dev.os+'</div><div>浏览器：'+dev.browser+'</div>';
+  h+='<div>语音合成：'+(hasSS?'<span class=good>支持</span>':'<span class=warn>不支持（游戏不会有播报）</span>')+'</div>';
+  if(hasSS)h+='<div>语音数量：'+(voicesAt===null?'读取中…':vs.length+(vs.length?'':' <span class=warn>（没有任何语音）</span>'))+'</div>';
+  h+='<div>'+L.lang+' 游戏会用：'+(g?'<span class=good>'+vname(g)+'</span>':'<span class=warn>无本地语音，游戏不会播报</span>'+(a?'（但有 '+vname(a)+'）':''))+'</div>';
+  $('env').innerHTML=h;
+  $('log').value=header()+'\n\n'+lines.join('\n');
+}
+function renderTable(){
+  var vs=voices();
+  $('tb').innerHTML='<tr><th>语言</th><th>游戏会用</th><th>本地</th><th>全部</th></tr>'+CALLS.map(function(L){
+    var any=vs.filter(function(v){return base(v.lang)===base(L.lang)});
+    var loc=any.filter(function(v){return v.localService});
+    var g=gamePick(L.lang);
+    return '<tr><td>'+L.lang+'</td><td class="'+(g?'':'warn')+'">'+(g?g.name:'无')+'</td><td>'+loc.length+'</td><td>'+any.length+'</td></tr>';
+  }).join('');
+}
+
+// ---- language select ----
+CALLS.forEach(function(L,i){var o=document.createElement('option');o.value=i;o.textContent=L.lang+'  '+L.startBet;$('lang').appendChild(o)});
+(function(){var nav=norm(navigator.language||'en');var i=-1;CALLS.forEach(function(L,j){if(i<0&&norm(L.lang)===nav)i=j});if(i<0)CALLS.forEach(function(L,j){if(i<0&&base(L.lang)===base(nav))i=j});$('lang').value=String(i<0?0:i)})();
+$('lang').onchange=function(){log('切换语言 → '+CALLS[+this.value].lang+'，游戏会用: '+vname(gamePick(CALLS[+this.value].lang)));renderEnv();renderSingles()};
+
+// ---- voice list ----
+var listLogged=false;
+function onVoices(why){
+  var n=rawVoices().length;
+  if(n&&voicesAt===null){voicesAt=ms();log('语音列表到达（'+why+'）: '+voices().length+' 个');}
+  if(n&&!listLogged){listLogged=true;log('语音列表:\n'+voices().map(function(v){return '  - '+v.name+' | '+v.lang+' | '+(v.localService?'本地':'网络')+(v.default?' | 默认':'')}).join('\n'))}
+  renderEnv();renderTable();
+}
+if(hasSS){
+  onVoices('立即');
+  if(ss.addEventListener)ss.addEventListener('voiceschanged',function(){onVoices('voiceschanged')});
+  var polls=0,iv=setInterval(function(){polls++;onVoices('轮询');if(voicesAt!==null||polls>=20){clearInterval(iv);if(voicesAt===null)log('5 秒内没拿到语音列表')}},250);
+}else{log('本浏览器不支持 speechSynthesis');renderEnv()}
+
+// ---- speak ----
+var busy=false;
+function speakOnce(text,lang,mode,done){
+  // mode: game | any | none
+  var v=mode==='game'?gamePick(lang):mode==='any'?anyPick(lang):null;
+  if(!hasSS){log('  × 不支持语音合成');done({result:'no-api'});return}
+  if(mode==='game'&&!v){log('  × 游戏方式：本机没有 '+lang+' 的本地语音，游戏这里不会出声');done({result:'no-voice'});return}
+  var u,started=false,ended=false,sentAt=Date.now(),finished=false;
+  function finish(r){if(finished)return;finished=true;clearTimeout(guard);done(r)}
+  try{
+    u=new SpeechSynthesisUtterance(text);
+    u.lang=lang;
+    if(v)u.voice=v;
+    if(mode==='game'){var zh=base(lang)==='zh';u.rate=zh?1.05:1;u.pitch=zh?1.15:1;u.volume=0.9}
+    u.onstart=function(){started=true;log('  · 开始发声（'+(Date.now()-sentAt)+'ms 后）')};
+    u.onend=function(){ended=true;var d=Date.now()-sentAt;log('  · 结束（共 '+d+'ms'+(d<150?'，太短，可能实际没声音':'')+'）');finish({result:'end',ms:d,started:started})};
+    u.onerror=function(e){log('  × 出错: '+(e&&e.error)+(e&&e.error==='not-allowed'?'（浏览器不允许自动播报）':''));finish({result:'error',error:e&&e.error})};
+    ss.cancel();
+    ss.speak(u);
+    log('  · 已调用 speak，语音='+vname(v)+(mode==='game'?'，rate='+u.rate.toFixed(2)+' pitch='+u.pitch.toFixed(2)+' volume='+u.volume.toFixed(2):''));
+  }catch(e){log('  × 异常: '+e);finish({result:'throw'});return}
+  var guard=setTimeout(function(){if(finished)return;
+    log('  × 6 秒内'+(started?'没有结束':'没有开始发声')+'，speaking='+ss.speaking+' pending='+ss.pending+' paused='+ss.paused);
+    finish({result:started?'no-end':'never-started'});
+  },6000);
+}
+var answerCb=null;
+function ask(q,cb){$('askText').textContent=q;$('ask').style.display='block';answerCb=cb;$('ask').scrollIntoView&&$('ask').scrollIntoView({block:'center',behavior:'smooth'})}
+function answer(a,label){if(!answerCb)return;$('ask').style.display='none';var cb=answerCb;answerCb=null;log('  ➜ 测试人员: '+label);cb(a)}
+$('yes').onclick=function(){answer('yes','听到了')};
+$('no').onclick=function(){answer('no','没听到')};
+$('odd').onclick=function(){answer('odd','听到了，但声音怪/语言不对')};
+
+function setBusy(b){busy=b;['runAll','m_any','m_none','m_delay','lang'].forEach(function(id){$(id).disabled=b});var bs=$('single').querySelectorAll('button');for(var i=0;i<bs.length;i++)bs[i].disabled=b}
+function test(title,text,lang,mode,delay,next){
+  log('▶ '+title+' | '+lang+' | “'+text+'”');
+  $('now').textContent=delay?'3 秒后自动播放：'+title+'…':'正在播放：'+title;
+  setTimeout(function(){
+    if(delay)log('  · 3 秒到，自动播放');
+    speakOnce(text,lang,mode,function(r){
+      $('now').textContent='';
+      if(r.result==='no-voice'||r.result==='no-api'){next&&next('skip');return}
+      ask('“'+title+'”听到了吗？',function(a){next&&next(a)});
+    });
+  },delay||0);
+}
+var summary=[];
+$('runAll').onclick=function(){
+  if(busy)return;setBusy(true);
+  var L=CALLS[+$('lang').value];summary=[];
+  log('==== 一键测试（游戏方式）'+L.lang+' ====');
+  var i=0;
+  (function step(){
+    if(i>=KEYS.length){
+      var heard=summary.filter(function(s){return s[1]==='yes'||s[1]==='odd'}).length;
+      var line=L.lang+': '+summary.map(function(s){return KEY_ZH[s[0]]+'='+({yes:'听到',no:'没听到',odd:'声音怪',skip:'未播'})[s[1]]}).join('，');results.push(line);
+      log('==== 一键测试结果: '+summary.map(function(s){return KEY_ZH[s[0]]+'='+({yes:'听到',no:'没听到',odd:'声音怪',skip:'未播'})[s[1]]}).join('，')+' ====');
+      $('now').textContent='一键测试完成：5 句听到 '+heard+' 句。'+(heard<5?'请继续做第 3 步。':'可以直接做第 4 步。');
+      setBusy(false);return;
+    }
+    var k=KEYS[i++];
+    test(KEY_ZH[k],L[k],L.lang,'game',0,function(a){summary.push([k,a]);setTimeout(step,300)});
+  })();
+};
+function one(mode,delay,title){return function(){if(busy)return;setBusy(true);var L=CALLS[+$('lang').value];test(title,L.startBet,L.lang,mode,delay,function(a){results.push(L.lang+' '+title+': '+({yes:'听到',no:'没听到',odd:'声音怪',skip:'未播'})[a]);renderEnv();setBusy(false)})}}
+$('m_any').onclick=one('any',0,'A 任意语音');
+$('m_none').onclick=one('none',0,'B 不指定语音');
+$('m_delay').onclick=one('game',3000,'C 游戏方式·3秒后自动');
+function renderSingles(){
+  var L=CALLS[+$('lang').value];
+  $('single').innerHTML='';
+  KEYS.forEach(function(k){var b=document.createElement('button');b.textContent=KEY_ZH[k]+'：'+L[k];b.onclick=function(){if(busy)return;setBusy(true);test('单句 '+KEY_ZH[k],L[k],L.lang,'game',0,function(){setBusy(false)})};$('single').appendChild(b)});
+}
+renderSingles();
+
+// ---- copy / share ----
+function fallbackCopy(){var ta=$('log');ta.focus();ta.select();try{ta.setSelectionRange(0,ta.value.length)}catch(e){}var ok=false;try{ok=document.execCommand('copy')}catch(e){}alert(ok?'已复制，请粘贴发给我们':'请长按文字框 → 全选 → 复制')}
+$('copy').onclick=function(){
+  var txt=$('log').value;
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(txt).then(function(){alert('已复制，请粘贴发给我们')},fallbackCopy)}else fallbackCopy();
+};
+$('share').onclick=function(){
+  var txt=$('log').value;
+  if(navigator.share){navigator.share({title:'语音检测日志',text:txt}).catch(function(){})}else{alert('本浏览器不支持分享，请用“复制日志”');}
+};
+document.addEventListener('visibilitychange',function(){log('页面'+(document.hidden?'切到后台':'回到前台'))});
+log('页面打开');
+renderEnv();
+})();
+</script></body></html>
